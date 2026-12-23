@@ -145,7 +145,7 @@
                 DMRV 토큰 박스 뽑기 &amp; 목표 교환소 시뮬레이터
               </h1>
               <p class="text-xs sm:text-sm text-slate-400 mt-1">
-                공식 확률표 완벽 반영 · 1박스당 평균 <span class="text-pink-300 font-semibold">8.26 DMRV 토큰</span> + <span class="text-sky-300 font-semibold">320 A-Coin</span> 기댓값
+                공식 확률표 반영 · 상자 평균 <span class="text-pink-300 font-semibold">8.26 토큰</span> + <span class="text-amber-300 font-semibold">50회 개봉 보너스 +100 토큰 (계정당 1회)</span>
               </p>
             </div>
 
@@ -196,7 +196,7 @@
               ></div>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-400">
-              <span id="remainingTokensHint">목표까지 705 토큰 남음 (이론상 약 86박스 필요)</span>
+              <span id="remainingTokensHint">목표까지 705 토큰 남음 (50회 보너스 포함 이론상 약 74박스 필요)</span>
               <span id="luckSummaryText" class="font-medium text-slate-300">박스를 개봉해 운세를 확인해 보세요!</span>
             </div>
           </div>
@@ -350,6 +350,24 @@
             />
           </button>
 
+          <!-- 50-Box Milestone +100 Bonus Gauge (Once per account) -->
+          <div class="w-full bg-slate-950/85 border border-amber-500/35 rounded-xl p-2.5 mb-1.5 text-left">
+            <div class="flex items-center justify-between text-[11px] sm:text-xs mb-1.5">
+              <span class="font-bold text-amber-300 flex items-center gap-1">
+                <span>🎁 50회 개봉 보너스 (계정당 1회)</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 font-mono text-[10px]">+100 토큰</span>
+              </span>
+              <span id="milestoneGaugeText" class="font-mono text-slate-300 font-semibold">0 / 50회 (미수령)</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div
+                id="milestoneGaugeBar"
+                class="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-400 to-pink-500 transition-all duration-300"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+
           <!-- Primary Pull Buttons -->
           <div class="w-full grid grid-cols-3 gap-2.5 mt-2">
             <button
@@ -370,6 +388,7 @@
               id="pull50Btn"
               type="button"
               class="py-3 px-3 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-lg shadow-purple-600/25 transition active:scale-95"
+              title="최초 50회 개봉 시 확정 보너스 +100 토큰 지급 (계정당 1회)"
             >
               50회 연속
             </button>
@@ -567,7 +586,7 @@
               <span>내 목표 달성까지 몇 박스가 필요할까? (1,000명 가상 시뮬레이션)</span>
             </h2>
             <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
-              현재 선택된 목표 <span id="mcTargetLabel" class="text-pink-300 font-bold">705 DMRV 토큰</span>(기본 보유 토큰 차감 반영)을 달성할 때까지 1,000번 반복 실험한 박스 분포입니다.
+              현재 선택된 목표 <span id="mcTargetLabel" class="text-pink-300 font-bold">705 DMRV 토큰</span>(최초 50회 +100 보너스 1회 및 기본 보유 토큰 반영)을 달성할 때까지 1,000번 반복 실험한 박스 분포입니다.
             </p>
           </div>
           <button
@@ -632,6 +651,8 @@
     ];
     const TOTAL_WEIGHT = 100000000;
     const EXPECTED_TOKENS_PER_BOX = 8.26;
+    const MILESTONE_BOX_INTERVAL = 50;
+    const MILESTONE_BONUS_TOKENS = 100;
 
     const ACOIN_TABLE = [
       { amount: 100,  prob: 70.0, weight: 70000000 },
@@ -670,6 +691,7 @@
       activeCategory: 'ALL',
       boxesOpened: 0,
       totalTokensEarned: 0,
+      milestoneTokensEarned: 0,
       bonusTokens: 0,
       spentTokens: 0,
       totalACoin: 0,
@@ -802,10 +824,30 @@
       state.tokenCounts[token] = (state.tokenCounts[token] || 0) + 1;
       state.acoinCounts[acoin] = (state.acoinCounts[acoin] || 0) + 1;
 
-      const record = { pullNo: state.boxesOpened, token, acoin };
+      let milestoneBonus = 0;
+      if (state.boxesOpened === MILESTONE_BOX_INTERVAL) {
+        milestoneBonus = MILESTONE_BONUS_TOKENS;
+        state.milestoneTokensEarned += MILESTONE_BONUS_TOKENS;
+      }
+
+      const record = { pullNo: state.boxesOpened, token, acoin, milestoneBonus };
       state.history.unshift(record);
       if (state.history.length > 200) state.history.length = 200;
       return record;
+    }
+
+    function estimateRemainingBoxes(remainTokens, currentBoxes) {
+      if (remainTokens <= 0) return 0;
+      let acc = 0;
+      let added = 0;
+      while (acc < remainTokens && added < 10000) {
+        added += 1;
+        acc += EXPECTED_TOKENS_PER_BOX;
+        if ((currentBoxes + added) === MILESTONE_BOX_INTERVAL) {
+          acc += MILESTONE_BONUS_TOKENS;
+        }
+      }
+      return added;
     }
 
     function getTargetTotalTokens() {
@@ -817,11 +859,11 @@
     }
 
     function getCurrentBalanceTokens() {
-      return state.totalTokensEarned + state.bonusTokens - state.spentTokens;
+      return state.totalTokensEarned + state.milestoneTokensEarned + state.bonusTokens - state.spentTokens;
     }
 
     function getCumulativeAvailableTokens() {
-      return state.totalTokensEarned + state.bonusTokens;
+      return state.totalTokensEarned + state.milestoneTokensEarned + state.bonusTokens;
     }
 
     function triggerBoxAnimation() {
@@ -869,16 +911,22 @@
     function openBoxes(count) {
       const pulls = [];
       let maxToken = 0;
+      let batchMilestoneBonus = 0;
       for (let i = 0; i < count; i++) {
         const res = openSingleBoxData();
         pulls.push(res);
         if (res.token > maxToken) maxToken = res.token;
+        if (res.milestoneBonus > 0) batchMilestoneBonus += res.milestoneBonus;
       }
       state.lastPulls = pulls;
 
       triggerBoxAnimation();
-      playPullSound(maxToken);
+      playPullSound(batchMilestoneBonus > 0 ? Math.max(maxToken, 100) : maxToken);
 
+      if (batchMilestoneBonus > 0) {
+        fireConfetti(true);
+        showToast(`🎁 최초 50회 개봉 달성! 계정당 1회 보너스 +${batchMilestoneBonus} DMRV 토큰 지급!`, 'gold');
+      }
       if (maxToken === 100) {
         fireConfetti(true);
         showToast('🎉 대박! 1.0% 확률 DMRV 토큰 100개 당첨!!', 'gold');
@@ -1106,7 +1154,9 @@
         return;
       }
 
-      const batchTokens = state.lastPulls.reduce((s, p) => s + p.token, 0);
+      const batchDropTokens = state.lastPulls.reduce((s, p) => s + p.token, 0);
+      const batchMilestone = state.lastPulls.reduce((s, p) => s + (p.milestoneBonus || 0), 0);
+      const batchTotalTokens = batchDropTokens + batchMilestone;
       const batchACoin = state.lastPulls.reduce((s, p) => s + p.acoin, 0);
 
       if (titleEl) {
@@ -1115,20 +1165,26 @@
           : `최근 ${state.lastPulls.length}회 개봉 결과`;
       }
       if (badgeEl) {
-        badgeEl.textContent = `+${batchTokens.toLocaleString()} 토큰 · +${batchACoin.toLocaleString()} A-Coin`;
+        badgeEl.textContent = batchMilestone > 0
+          ? `+${batchTotalTokens.toLocaleString()} 토큰 (50회 보너스 +${batchMilestone} 포함) · +${batchACoin.toLocaleString()} A-Coin`
+          : `+${batchTotalTokens.toLocaleString()} 토큰 · +${batchACoin.toLocaleString()} A-Coin`;
         badgeEl.classList.remove('hidden');
       }
 
       if (state.lastPulls.length === 1) {
         const p = state.lastPulls[0];
+        const msHtml = p.milestoneBonus > 0
+          ? `<div class="mt-2 px-3 py-1 rounded-full bg-amber-500/25 border border-amber-400 text-amber-200 text-xs font-extrabold">🎁 50회 개봉 보너스(계정당 1회) +${p.milestoneBonus} 토큰!</div>`
+          : '';
         grid.innerHTML = `
-          <div class="card-pop rounded-2xl p-5 flex flex-col items-center justify-center text-center min-h-[175px] ${getTierClass(p.token)}">
+          <div class="card-pop rounded-2xl p-5 flex flex-col items-center justify-center text-center min-h-[175px] ${getTierClass(Math.max(p.token, p.milestoneBonus || 0))}">
             <span class="text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/35 text-pink-200 mb-2">
               BOX #${p.pullNo} · 영웅 재화
             </span>
             <div class="text-3xl sm:text-4xl font-extrabold font-mono text-white drop-shadow">
               +${p.token} <span class="text-lg font-bold text-pink-200">DMRV 토큰</span>
             </div>
+            ${msHtml}
             <div class="text-xs sm:text-sm font-semibold text-sky-200 mt-2 bg-slate-950/55 px-3 py-1 rounded-full">
               보너스 +${p.acoin.toLocaleString()} A-Coin
             </div>
@@ -1141,13 +1197,17 @@
       const cardsHtml = state.lastPulls.map((p, idx) => {
         const delay = Math.min(idx * 18, 320);
         const tokenColor = p.token >= 50 ? 'text-amber-300' : (p.token >= 20 ? 'text-fuchsia-200' : 'text-white');
+        const msMini = p.milestoneBonus > 0
+          ? `<span class="mt-1 px-1.5 py-0.5 rounded bg-amber-500/30 border border-amber-400/70 text-[9px] font-extrabold text-amber-200">🎁+${p.milestoneBonus}</span>`
+          : '';
         return `
-          <div class="card-pop rounded-xl p-2.5 flex flex-col items-center justify-center text-center ${getTierClass(p.token)}" style="animation-delay:${delay}ms">
+          <div class="card-pop rounded-xl p-2.5 flex flex-col items-center justify-center text-center ${getTierClass(p.milestoneBonus > 0 ? 100 : p.token)}" style="animation-delay:${delay}ms">
             <span class="text-[10px] font-mono text-slate-400">#${p.pullNo}</span>
             <div class="text-base sm:text-lg font-extrabold font-mono ${tokenColor} leading-tight mt-0.5">
               +${p.token}
             </div>
             <span class="text-[10px] text-pink-200/90 font-medium">토큰</span>
+            ${msMini}
             <span class="text-[10px] font-mono text-sky-300/90 mt-1 bg-black/30 px-1.5 py-0.5 rounded">
               +${p.acoin.toLocaleString()} A
             </span>
@@ -1179,7 +1239,20 @@
 
       const c100 = state.tokenCounts[100] || 0;
       const c50 = state.tokenCounts[50] || 0;
-      document.getElementById('kpiJackpotSub').textContent = `100토큰 ${c100}회 · 50토큰 ${c50}회`;
+      document.getElementById('kpiJackpotSub').textContent = `100토큰 ${c100}회 · 50토큰 ${c50}회 · 50회보너스 +${state.milestoneTokensEarned.toLocaleString()}`;
+
+      // 50-box milestone gauge bar update (once per account)
+      const gaugeTextEl = document.getElementById('milestoneGaugeText');
+      const gaugeBarEl = document.getElementById('milestoneGaugeBar');
+      if (gaugeTextEl && gaugeBarEl) {
+        const claimed = state.boxesOpened >= MILESTONE_BOX_INTERVAL;
+        const displayStep = Math.min(state.boxesOpened, MILESTONE_BOX_INTERVAL);
+        const gaugePct = (displayStep / MILESTONE_BOX_INTERVAL) * 100;
+        gaugeTextEl.textContent = claimed
+          ? `50 / 50회 수령 완료! (+100 지급됨)`
+          : `${displayStep} / 50회 (미수령)`;
+        gaugeBarEl.style.width = `${gaugePct}%`;
+      }
 
       // Cost subtitle
       const costSub = document.getElementById('kpiCostSub');
@@ -1194,8 +1267,11 @@
 
       // Averages
       const avgToken = state.boxesOpened > 0 ? (state.totalTokensEarned / state.boxesOpened) : 0;
+      const effAvgToken = state.boxesOpened > 0 ? ((state.totalTokensEarned + state.milestoneTokensEarned) / state.boxesOpened) : 0;
       const avgACoin = state.boxesOpened > 0 ? Math.round(state.totalACoin / state.boxesOpened) : 0;
-      document.getElementById('kpiAvgTokensSub').textContent = `평균 ${avgToken.toFixed(2)}개/박스 (이론 8.26개)`;
+      document.getElementById('kpiAvgTokensSub').textContent = state.milestoneTokensEarned > 0
+        ? `드랍 ${avgToken.toFixed(2)} · 보너스포함 ${effAvgToken.toFixed(2)}개/박스`
+        : `드랍 평균 ${avgToken.toFixed(2)}개/박스 (이론 8.26개)`;
       document.getElementById('kpiAvgACoinSub').textContent = `평균 ${avgACoin.toLocaleString()}/박스 (이론 320)`;
 
       // Progress bar & header summary
@@ -1206,14 +1282,14 @@
       document.getElementById('goalProgressBar').style.width = `${pct}%`;
 
       const remain = Math.max(0, targetSum - totalAvail);
-      const estRemainBoxes = Math.ceil(remain / EXPECTED_TOKENS_PER_BOX);
+      const estRemainBoxes = estimateRemainingBoxes(remain, state.boxesOpened);
       const hintEl = document.getElementById('remainingTokensHint');
       if (targetSum === 0) {
         hintEl.textContent = '아래 교환소에서 목표 아이템을 체크해 주세요.';
       } else if (remain === 0) {
         hintEl.innerHTML = `<span class="text-emerald-300 font-bold">🎉 목표 ${targetSum.toLocaleString()} 토큰 달성 완료! 오른쪽 교환소에서 아이템을 교환하세요.</span>`;
       } else {
-        hintEl.textContent = `목표까지 ${remain.toLocaleString()} 토큰 남음 (이론상 약 ${estRemainBoxes.toLocaleString()}박스 추가 필요)`;
+        hintEl.textContent = `목표까지 ${remain.toLocaleString()} 토큰 남음 (50회 보너스 포함 이론상 약 ${estRemainBoxes.toLocaleString()}박스 추가 필요)`;
       }
 
       // Luck evaluation
@@ -1379,13 +1455,14 @@
           logList.innerHTML = '<p class="text-slate-500 py-6 text-center">아직 개봉 기록이 없습니다.</p>';
         } else {
           logList.innerHTML = state.history.map(h => {
-            const badgeTone = h.token >= 50
+            const badgeTone = (h.token >= 50 || h.milestoneBonus > 0)
               ? 'text-amber-300 font-extrabold'
               : (h.token >= 20 ? 'text-pink-300 font-bold' : 'text-slate-200 font-semibold');
+            const msTag = h.milestoneBonus > 0 ? ` (+50회 보너스 ${h.milestoneBonus})` : '';
             return `
-              <div class="flex items-center justify-between bg-slate-950/70 border border-slate-800/80 rounded-lg px-3 py-1.5">
+              <div class="flex items-center justify-between bg-slate-950/70 border ${h.milestoneBonus > 0 ? 'border-amber-400/50' : 'border-slate-800/80'} rounded-lg px-3 py-1.5">
                 <span class="font-mono text-slate-400">#${h.pullNo}</span>
-                <span class="font-mono ${badgeTone}">DMRV 토큰 +${h.token}</span>
+                <span class="font-mono ${badgeTone}">DMRV 토큰 +${h.token}${msTag}</span>
                 <span class="font-mono text-sky-300">+${h.acoin.toLocaleString()} A-Coin</span>
               </div>
             `;
@@ -1426,6 +1503,9 @@
         while (acc < neededTokens && boxes < 10000) {
           acc += rollWeightedTable(DMRV_TOKEN_TABLE);
           boxes += 1;
+          if (boxes === MILESTONE_BOX_INTERVAL) {
+            acc += MILESTONE_BONUS_TOKENS;
+          }
         }
         results[t] = boxes;
         sumBoxes += boxes;
@@ -1449,7 +1529,7 @@
         document.getElementById('mcP90Cost').textContent = `약 ${Math.round(p90 * state.unitPrice).toLocaleString()} 비용`;
       } else {
         document.getElementById('mcP10Cost').textContent = '상위 10% 행운아 컷';
-        document.getElementById('mcMeanCost').textContent = `이론 기댓값 ${(neededTokens / EXPECTED_TOKENS_PER_BOX).toFixed(1)}박스`;
+        document.getElementById('mcMeanCost').textContent = `50회 보너스(1회 한정) 반영 평균`;
         document.getElementById('mcMedianCost').textContent = '절반의 유저가 졸업';
         document.getElementById('mcP90Cost').textContent = '10명 중 9명 졸업 안정권';
       }
@@ -1552,6 +1632,7 @@
       stopAutoRoll();
       state.boxesOpened = 0;
       state.totalTokensEarned = 0;
+      state.milestoneTokensEarned = 0;
       state.spentTokens = 0;
       state.totalACoin = 0;
       state.tokenCounts = { 100: 0, 50: 0, 30: 0, 20: 0, 10: 0, 5: 0, 3: 0, 1: 0 };
